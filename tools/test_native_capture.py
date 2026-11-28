@@ -102,7 +102,7 @@ def make_provider(state, fail_ply=None, fail_mode="model_rejection", transport="
                     action["say"] = "s" * 300
                 text = json.dumps(action)
                 if ply == 2:
-                    text = f"```json\n{text}\n```"
+                    text = f"After considering the legal options:\n\n```json\n{text}\n```"
                 elif ply == 4:
                     text = f"```\n{text}\n```"
             response_model = body.get("model", "pinned-bedrock-model-id")

@@ -110,13 +110,15 @@ suite "scripted baseline":
     check defaultClient.bedrockUrl() ==
       "http://127.0.0.1:9999/model/us.anthropic.claude-haiku-4-5-20251001-v1:0/invoke"
 
-  test "the final move line or a standalone fence identifies the selected move":
+  test "the final move line or a complete final fence identifies the selected move":
     let bare = extractJsonObject("""{"say":"hi","move":"c7 x1 E -> d7"}""")
     check bare["move"].getStr() == "c7 x1 E -> d7"
     let finalLine = extractJsonObject("Board analysis first.\n\n{\"move\":\"e6 x1 N -> e7\"}")
     check finalLine["move"].getStr() == "e6 x1 N -> e7"
-    let fencedJson = extractJsonObject("```json\n{\"move\":\"drop @ a4\"}\n```")
+    let fencedText = "```json\n{\"move\":\"drop @ a4\"}\n```"
+    let fencedJson = extractJsonObject(fencedText)
     check fencedJson["move"].getStr() == "drop @ a4"
+    check extractJsonObject("Board analysis.\n\n" & fencedText)["move"].getStr() == "drop @ a4"
     let fencedPlain = extractJsonObject("  ```\n{\"move\":\"drop @ a4\"}\n```  ")
     check fencedPlain["move"].getStr() == "drop @ a4"
     let fencedCrlf = extractJsonObject("```JSON\r\n{\"move\":\"drop @ a4\"}\r\n```")
@@ -125,7 +127,12 @@ suite "scripted baseline":
       "",
       "Sure, here is my move: {\"move\":\"drop @ a4\"}",
       "{\"move\":\"drop @ a4\"} good luck",
-      "Here:\n```json\n{\"move\":\"drop @ a4\"}\n```",
+      fencedText & "\n" & fencedText,
+      "{\"move\":\"drop @ a4\",\"move\":\"drop @ b4\"}",
+      bare.pretty() & "\n" & fencedText,
+      "{\"move\":\"drop @ a4\"}\n{\"move\":\"drop @ b4\"}",
+      "Analysis\n```json\n{\"move\":\"drop @ a4\"}",
+      "Analysis\n```json\n{\"move\":\n```",
       "```json\n{\"move\":\"drop @ a4\"}\n```\nThanks",
       "{\"move\":\"drop @ a4\"} {\"move\":\"drop @ b4\"}",
       "```json\n{\"move\":\"drop @ a4\"}\n```\n```json\n{\"move\":\"drop @ b4\"}\n```",
