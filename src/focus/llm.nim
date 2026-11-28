@@ -14,7 +14,7 @@
 ## LLM or not.
 
 import
-  std/[json, options, os, random, strutils, times],
+  std/[json, options, os, parsejson, random, streams, strutils, times],
   bitworld/runtime,
   curly,
   sim, prompts, training
@@ -371,24 +371,28 @@ proc quoteHead(text: string): string =
   result = result.replace("\n", " ")
 
 proc extractJsonObject*(text: string): JsonNode =
-  ## A standalone fenced object or the last answer line identifies the move.
+  ## Read a bare object, a final answer line, or one complete final fence.
   var body = text.strip()
-  let lastLine = body[body.rfind('\n') + 1 .. ^1].strip()
-  if lastLine.startsWith("{"):
-    body = lastLine
-  if body.startsWith("```"):
-    let nl = body.find('\n')
-    if nl < 0:
-      raise newException(FocusError, "malformed code fence in response: " & quoteHead(text))
-    let tag = body[3 ..< nl].strip().toLowerAscii()
-    if tag.len > 0 and tag != "json":
+  let lines = body.splitLines()
+  var fences: seq[int]
+  for i, line in lines:
+    if line.strip().startsWith("```"):
+      fences.add(i)
+  var answerStart = 0
+  if fences.len > 0:
+    if fences.len != 2 or fences[1] != lines.high or lines[^1].strip() != "```":
+      raise newException(FocusError, "expected one complete final code fence: " & quoteHead(text))
+    answerStart = fences[0]
+    let tag = lines[answerStart].strip()[3 .. ^1].strip().toLowerAscii()
+    if tag notin ["", "json"]:
       raise newException(FocusError, "unsupported code fence tag '" & tag & "': " & quoteHead(text))
-    if not body.endsWith("```") or body.len < nl + 4:
-      raise newException(FocusError, "unterminated code fence in response: " & quoteHead(text))
-    let beforeClose = body[nl + 1 ..< body.len - 3]
-    if beforeClose.len == 0 or (beforeClose[^1] != '\n' and beforeClose[^1] != '\r'):
-      raise newException(FocusError, "closing code fence must be on its own line: " & quoteHead(text))
-    body = beforeClose.strip()
+    body = lines[answerStart + 1 ..< fences[1]].join("\n").strip()
+  elif not body.startsWith("{") and lines.len > 0 and lines[^1].strip().startsWith("{"):
+    answerStart = lines.high
+    body = lines[^1].strip()
+  for i in 0 ..< answerStart:
+    if '{' in lines[i]:
+      raise newException(FocusError, "competing object before final answer: " & quoteHead(text))
   if body.len == 0 or body[0] != '{' or body[^1] != '}':
     raise newException(FocusError, "response must be a single JSON object: " & quoteHead(text))
   try:
@@ -397,6 +401,24 @@ proc extractJsonObject*(text: string): JsonNode =
     raise newException(FocusError, "invalid JSON object (" & error.msg & "): " & quoteHead(text))
   if result.kind != JObject:
     raise newException(FocusError, "response must be a JSON object: " & quoteHead(text))
+
+  # parseJson collapses repeated keys. A second move in the same action
+  # object must not silently replace the first one.
+  var lexer: JsonParser
+  lexer.open(newStringStream(body), "focus action")
+  defer: lexer.close()
+  var depth, fields: int
+  while true:
+    case lexer.getTok()
+    of tkEof: break
+    of tkCurlyLe, tkBracketLe: inc depth
+    of tkCurlyRi, tkBracketRi: dec depth
+    of tkColon:
+      if depth == 1: inc fields
+    of tkError: raise newException(FocusError, "invalid action object")
+    else: discard
+  if fields != result.len:
+    raise newException(FocusError, "duplicate field in action object")
 
 type
   CompletionResult = object
