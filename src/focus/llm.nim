@@ -87,7 +87,7 @@ proc newLlmClient*(config: GameConfig): LlmClient =
     let sidecarModel = getEnv("COWORLD_LLM_MODEL").strip()
     result.model =
       if sidecarModel.len > 0: sidecarModel
-      else: "anthropic/claude-haiku-4.5"
+      else: "anthropic/claude-haiku-5.5"
     result.curl = newCurly()
     echo "focus llm: sidecar transport, model ", result.model
     return
