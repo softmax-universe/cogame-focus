@@ -454,6 +454,8 @@ proc completeText(client: LlmClient, system, user: string, slot: int,
     url = client.bedrockUrl()
   elif client.transport == ltSidecar:
     body["model"] = %client.model
+    if client.model == "anthropic/claude-haiku-5.5":
+      body["thinking"] = %*{"type": "disabled"}
     headers["anthropic-version"] = AnthropicVersion
     url = client.sidecarEndpoint & "/v1/messages"
   else:
